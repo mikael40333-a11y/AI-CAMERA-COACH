@@ -2,132 +2,282 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#090909">
-  <title>AI Camera Coach</title>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0; padding: 20px;
-      background: #090909; color: white;
-      font-family: Arial, sans-serif;
-    }
-    header { text-align: center; padding: 18px 0; }
-    h1 { color: #ff3048; letter-spacing: 2px; }
-    .sub { color: #aaa; font-size: 13px; }
-    .camera {
-      width: 100%; background: #191919;
-      border-radius: 18px; overflow: hidden;
-      position: relative;
-    }
-    video { width: 100%; display: block; }
-    .grid {
-      position: absolute; inset: 0;
-      pointer-events: none;
-      background:
-        linear-gradient(90deg, transparent 33%, #ffffff55 33.2%, transparent 33.6%, transparent 66%, #ffffff55 66.2%, transparent 66.6%),
-        linear-gradient(0deg, transparent 33%, #ffffff55 33.2%, transparent 33.6%, transparent 66%, #ffffff55 66.2%, transparent 66.6%);
-    }
-    button, .upload {
-      display: block; width: 100%; padding: 16px;
-      margin-top: 14px; border: 0; border-radius: 12px;
-      background: #e62943; color: white;
-      font-size: 16px; font-weight: bold;
-      text-align: center;
-    }
-    button.secondary { background: #292929; }
-    #result { width: 100%; margin-top: 15px; border-radius: 12px; }
-    #message { color: #ccc; text-align: center; margin: 15px 0; }
-    .panel { background: #171717; padding: 16px; border-radius: 14px; margin-top: 15px; }
-    canvas { display: none; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#10131c">
+<title>AI CAMERA COACH</title>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<style>
+:root{--bg:#10131c;--panel:#1b2030;--text:#f5f6fa;--muted:#aab1c2;--accent:#70e1bd;--gold:#ffd27d}
+*{box-sizing:border-box}
+body{margin:0;padding:18px 14px 35px;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{text-align:center;padding:8px 0 18px}
+h1{font-size:25px;letter-spacing:1.5px;margin:0 0 7px}
+.subtitle{color:var(--muted);font-size:13px}
+.panel{background:var(--panel);border:1px solid #30384c;border-radius:17px;padding:14px;margin-bottom:13px}
+.section-title{font-size:14px;font-weight:700;margin-bottom:10px}
+#cameraBox{position:relative;width:100%;overflow:hidden;border-radius:13px;background:#05070b;min-height:190px}
+#video{display:block;width:100%;height:auto;min-height:190px;object-fit:cover}
+#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#grid{position:absolute;inset:0;pointer-events:none;background:linear-gradient(to right,transparent 33.15%,rgba(255,255,255,.55) 33.33%,transparent 33.5%,transparent 66.48%,rgba(255,255,255,.55) 66.66%,transparent 66.83%),linear-gradient(to bottom,transparent 33.15%,rgba(255,255,255,.55) 33.33%,transparent 33.5%,transparent 66.48%,rgba(255,255,255,.55) 66.66%,transparent 66.83%)}
+button{border:0;border-radius:12px;padding:14px 12px;font-size:15px;font-weight:700;cursor:pointer;width:100%;margin-top:9px;color:#10131c;background:var(--accent);-webkit-appearance:none}
+button:disabled{opacity:.45}
+button.secondary{color:var(--text);background:#343d53}
+button.capture{background:var(--gold);font-size:17px;padding:17px}
+.status{font-size:13px;color:var(--muted);line-height:1.5;margin-top:10px}
+#status{color:var(--accent)}
+#tip{font-size:14px;line-height:1.55}
+#tip strong{color:var(--accent)}
+#detections{color:var(--muted);font-size:12px;margin-top:8px}
+#resultImage{display:none;width:100%;border-radius:12px;margin-top:10px}
+.small{color:var(--muted);font-size:12px;line-height:1.5}
+footer{text-align:center;color:var(--muted);font-size:11px;padding:10px}
+</style>
 </head>
 <body>
-  <header>
-    <h1>AI CAMERA COACH</h1>
-    <div class="sub">YOUR PERSONAL PHOTOGRAPHY ASSISTANT</div>
-  </header>
+<header>
+<h1>AI CAMERA COACH</h1>
+<div class="subtitle">Ton assistant photo intelligent</div>
+</header>
 
-  <div class="camera">
-    <video id="video" autoplay playsinline muted></video>
-    <div class="grid"></div>
-  </div>
+<section class="panel">
+<div class="section-title">📷 TA CAMÉRA</div>
+<div id="cameraBox">
+<video id="video" autoplay playsinline muted></video>
+<canvas id="overlay"></canvas>
+<div id="grid"></div>
+</div>
+<button id="startButton" onclick="startCamera()">DÉMARRER LA CAMÉRA</button>
+<button class="secondary" id="gridButton" onclick="toggleGrid()">Masquer la grille</button>
+<div class="status" id="status">En attente de la caméra.</div>
+</section>
 
-  <button id="start">ACTIVER LA CAMÉRA</button>
-  <button id="capture" class="secondary">PRENDRE UNE PHOTO</button>
+<section class="panel">
+<div class="section-title">🤖 ANALYSE INTELLIGENTE</div>
+<div id="tip">Démarre la caméra. L'assistant analysera les personnes et certains objets visibles pour te proposer des conseils de cadrage.</div>
+<div id="detections">Aucune détection pour le moment.</div>
+<div class="status" id="modelStatus">Le modèle IA se chargera au premier lancement.</div>
+</section>
 
-  <div id="message">Active ta caméra pour commencer.</div>
+<section class="panel">
+<div class="section-title">✨ TA PHOTO</div>
+<button class="capture" id="captureButton" onclick="capturePhoto()" disabled>PRENDRE UNE PHOTO</button>
+<img id="resultImage" alt="Photo améliorée">
+<button id="saveButton" onclick="savePhoto()" disabled>ENREGISTRER DANS MA GALERIE</button>
+<div class="small" id="saveInfo">Après la prise de vue, utilise ce bouton puis « Enregistrer l’image » dans le menu de partage de l’iPhone.</div>
+</section>
 
-  <div class="panel">
-    <strong>CONSEIL PHOTO</strong>
-    <p id="advice">Place ton sujet dans l'un des tiers de l'image et garde l'horizon droit.</p>
-  </div>
+<section class="panel">
+<div class="section-title">💡 CONSEIL PHOTO</div>
+<div class="small">• Place ton sujet près d'une ligne de la grille plutôt qu'au centre à chaque fois.<br>
+• Vérifie que l'arrière-plan ne détourne pas l'attention.<br>
+• Évite de couper les mains, les pieds ou le sommet de la tête.<br>
+• Pour un portrait, fais la mise au point sur les yeux.<br>
+• Essaie plusieurs angles avant de choisir ta photo.</div>
+</section>
 
-  <div class="panel">
-    <strong>PHOTO OPTIMISÉE</strong>
-    <img id="result" alt="Photo améliorée">
-    <button id="download" class="secondary">ENREGISTRER LA PHOTO</button>
-  </div>
+<footer>AI CAMERA COACH · Traitement sur ton appareil lorsque possible</footer>
 
-  <canvas id="canvas"></canvas>
+<script>
+const video=document.getElementById("video");
+const overlay=document.getElementById("overlay");
+const ctx=overlay.getContext("2d");
+const statusText=document.getElementById("status");
+const tip=document.getElementById("tip");
+const detectionsText=document.getElementById("detections");
+const modelStatus=document.getElementById("modelStatus");
+const captureButton=document.getElementById("captureButton");
+const saveButton=document.getElementById("saveButton");
+const resultImage=document.getElementById("resultImage");
 
-  <script>
-    const video = document.getElementById('video');
-    const canvas = document.getElementById('canvas');
-    const ctx = canvas.getContext('2d');
-    const message = document.getElementById('message');
-    const result = document.getElementById('result');
-    let stream = null;
-    let photoURL = null;
+let stream=null;
+let model=null;
+let latestPhoto=null;
+let running=false;
+let gridVisible=true;
+let lastPredictions=[];
 
-    document.getElementById('start').onclick = async () => {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' } },
-          audio: false
-        });
-        video.srcObject = stream;
-        await video.play();
-        message.textContent = 'Caméra activée. Prépare ton cadrage !';
-      } catch (e) {
-        message.textContent = 'Impossible d’ouvrir la caméra. Vérifie les autorisations Safari.';
-      }
-    };
+async function startCamera(){
+  const startButton=document.getElementById("startButton");
+  startButton.disabled=true;
+  statusText.textContent="Demande d'accès à la caméra…";
+  try{
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      throw new Error("La caméra nécessite une page HTTPS et un navigateur compatible.");
+    }
+    if(stream) stream.getTracks().forEach(track=>track.stop());
+    stream=await navigator.mediaDevices.getUserMedia({
+      audio:false,
+      video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}}
+    });
+    video.srcObject=stream;
+    await video.play();
+    captureButton.disabled=false;
+    statusText.textContent="Caméra activée. Tu peux prendre une photo.";
+    overlay.width=video.videoWidth;
+    overlay.height=video.videoHeight;
+    loadModel();
+  }catch(error){
+    statusText.textContent="Impossible d'ouvrir la caméra : "+error.message;
+    startButton.disabled=false;
+  }
+}
 
-    document.getElementById('capture').onclick = () => {
-      if (!video.videoWidth) {
-        message.textContent = 'Active d’abord la caméra.';
-        return;
-      }
+async function loadModel(){
+  if(model || running) return;
+  running=true;
+  modelStatus.textContent="Chargement du modèle IA… Cela peut prendre un peu de temps.";
+  try{
+    await tf.ready();
+    model=await cocoSsd.load();
+    modelStatus.textContent="Modèle IA prêt. Analyse en cours.";
+    detectLoop();
+  }catch(error){
+    modelStatus.textContent="Le modèle IA n'a pas pu se charger. Vérifie ta connexion Internet puis recharge la page.";
+    running=false;
+  }
+}
 
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      ctx.filter = 'brightness(1.08) contrast(1.08) saturate(1.12)';
-      ctx.drawImage(video, 0, 0);
-      ctx.filter = 'none';
+async function detectLoop(){
+  if(!model || video.readyState<2){
+    if(running) setTimeout(detectLoop,800);
+    return;
+  }
+  try{
+    const predictions=await model.detect(video);
+    lastPredictions=predictions;
+    drawPredictions(predictions);
+    updateAdvice(predictions);
+  }catch(error){
+    console.log(error);
+  }
+  if(running) setTimeout(detectLoop,900);
+}
 
-      canvas.toBlob(blob => {
-        if (!blob) return;
-        if (photoURL) URL.revokeObjectURL(photoURL);
-        photoURL = URL.createObjectURL(blob);
-        result.src = photoURL;
-        message.textContent = 'Photo optimisée ! Compare et enregistre ton résultat.';
-        document.getElementById('advice').textContent =
-          'Ajustement automatique appliqué : luminosité, contraste et couleurs.';
-      }, 'image/jpeg', 0.92);
-    };
+function drawPredictions(predictions){
+  if(overlay.width!==video.videoWidth || overlay.height!==video.videoHeight){
+    overlay.width=video.videoWidth;
+    overlay.height=video.videoHeight;
+  }
+  ctx.clearRect(0,0,overlay.width,overlay.height);
+  predictions.forEach(p=>{
+    if(p.score<0.50) return;
+    const [x,y,w,h]=p.bbox;
+    ctx.strokeStyle="#70e1bd";
+    ctx.lineWidth=Math.max(3,overlay.width/350);
+    ctx.strokeRect(x,y,w,h);
+    const label=p.class+" "+Math.round(p.score*100)+"%";
+    ctx.font="bold 22px sans-serif";
+    const width=ctx.measureText(label).width+14;
+    ctx.fillStyle="#70e1bd";
+    ctx.fillRect(x,y>30?y-30:y,width,28);
+    ctx.fillStyle="#10131c";
+    ctx.fillText(label,x+7,y>30?y-9:y+20);
+  });
+}
 
-    document.getElementById('download').onclick = () => {
-      if (!photoURL) {
-        message.textContent = 'Prends d’abord une photo.';
-        return;
-      }
-      const link = document.createElement('a');
-      link.href = photoURL;
-      link.download = 'AI-Camera-Coach.jpg';
+function updateAdvice(predictions){
+  const found=predictions.filter(p=>p.score>=0.50);
+  if(!found.length){
+    tip.innerHTML="<strong>À toi de jouer !</strong> Aucun sujet reconnu pour le moment. Essaie de mieux éclairer la scène ou de rapprocher ton sujet.";
+    detectionsText.textContent="Aucun objet reconnu avec suffisamment de confiance.";
+    return;
+  }
+  const names=[...new Set(found.map(p=>p.class))];
+  detectionsText.textContent="Détecté : "+names.join(", ");
+  const person=found.find(p=>p.class==="person");
+  const vehicle=found.find(p=>["car","motorcycle","bicycle","bus","truck"].includes(p.class));
+  if(person){
+    const [x,y,w,h]=person.bbox;
+    const center=x+w/2;
+    const position=center<video.videoWidth/3?"à gauche":center>video.videoWidth*2/3?"à droite":"au centre";
+    tip.innerHTML="<strong>Personne détectée !</strong> Ton sujet est plutôt "+position+". Pour un portrait, garde un peu d'espace au-dessus de la tête et vérifie que les yeux sont bien nets. Essaie aussi un cadrage légèrement décentré.";
+  }else if(vehicle){
+    tip.innerHTML="<strong>Sujet en mouvement détecté !</strong> Laisse de l'espace devant le véhicule dans le sens où il semble se diriger. Essaie de garder un arrière-plan simple.";
+  }else{
+    tip.innerHTML="<strong>Sujet détecté !</strong> Rapproche-toi si le sujet est trop petit dans le cadre. Vérifie la lumière, les bords de l'image et l'arrière-plan.";
+  }
+}
+
+function toggleGrid(){
+  gridVisible=!gridVisible;
+  document.getElementById("grid").style.display=gridVisible?"block":"none";
+  document.getElementById("gridButton").textContent=gridVisible?"Masquer la grille":"Afficher la grille";
+}
+
+function capturePhoto(){
+  if(!video.videoWidth){
+    statusText.textContent="La caméra n'est pas encore prête.";
+    return;
+  }
+  const w=video.videoWidth;
+  const h=video.videoHeight;
+  const sample=document.createElement("canvas");
+  sample.width=80;
+  sample.height=60;
+  const sampleCtx=sample.getContext("2d");
+  sampleCtx.drawImage(video,0,0,80,60);
+  const pixels=sampleCtx.getImageData(0,0,80,60).data;
+  let total=0;
+  for(let i=0;i<pixels.length;i+=4){
+    total+=0.2126*pixels[i]+0.7152*pixels[i+1]+0.0722*pixels[i+2];
+  }
+  const brightness=total/(pixels.length/4);
+  let bright=brightness<85?1.18:brightness>185?0.94:1.04;
+  let contrast=brightness<70?1.12:1.04;
+  const canvas=document.createElement("canvas");
+  canvas.width=w;
+  canvas.height=h;
+  const photoCtx=canvas.getContext("2d");
+  photoCtx.filter=`brightness(${bright}) contrast(${contrast}) saturate(1.08)`;
+  photoCtx.drawImage(video,0,0,w,h);
+  photoCtx.filter="none";
+  canvas.toBlob(blob=>{
+    if(!blob){
+      statusText.textContent="La photo n'a pas pu être créée. Réessaie.";
+      return;
+    }
+    latestPhoto=new File([blob],"AI-CAMERA-COACH-"+Date.now()+".jpg",{type:"image/jpeg"});
+    resultImage.src=URL.createObjectURL(blob);
+    resultImage.style.display="block";
+    saveButton.disabled=false;
+    statusText.textContent="Photo prise et amélioration automatique appliquée.";
+    document.getElementById("saveInfo").textContent="Appuie sur « Enregistrer dans ma galerie », puis choisis « Enregistrer l’image » dans le menu de partage.";
+  },"image/jpeg",0.94);
+}
+
+async function savePhoto(){
+  if(!latestPhoto) return;
+  try{
+    if(navigator.canShare && navigator.canShare({files:[latestPhoto]}) && navigator.share){
+      await navigator.share({
+        files:[latestPhoto],
+        title:"Ma photo AI CAMERA COACH"
+      });
+      statusText.textContent="Menu de partage ouvert. Choisis « Enregistrer l’image » pour l'ajouter à Photos.";
+    }else{
+      const url=URL.createObjectURL(latestPhoto);
+      const link=document.createElement("a");
+      link.href=url;
+      link.download=latestPhoto.name;
+      document.body.appendChild(link);
       link.click();
-    };
-  </script>
+      link.remove();
+      statusText.textContent="Téléchargement lancé. Ouvre l'image et utilise le menu de partage pour l'enregistrer dans Photos.";
+      setTimeout(()=>URL.revokeObjectURL(url),60000);
+    }
+  }catch(error){
+    if(error.name!=="AbortError"){
+      statusText.textContent="Le partage n'a pas fonctionné. Réessaie ou utilise le menu de partage de l'image affichée.";
+    }
+  }
+}
+
+window.addEventListener("beforeunload",()=>{
+  running=false;
+  if(stream) stream.getTracks().forEach(track=>track.stop());
+});
+</script>
 </body>
 </html>

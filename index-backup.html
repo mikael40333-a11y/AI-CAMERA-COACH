@@ -1,1 +1,132 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#090909">
+  <title>AI Camera Coach</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 20px;
+      background: #090909; color: white;
+      font-family: Arial, sans-serif;
+    }
+    header { text-align: center; padding: 18px 0; }
+    h1 { color: #ff3048; letter-spacing: 2px; }
+    .sub { color: #aaa; font-size: 13px; }
+    .camera {
+      width: 100%; background: #191919;
+      border-radius: 18px; overflow: hidden;
+      position: relative;
+    }
+    video { width: 100%; display: block; }
+    .grid {
+      position: absolute; inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(90deg, transparent 33%, #ffffff55 33.2%, transparent 33.6%, transparent 66%, #ffffff55 66.2%, transparent 66.6%),
+        linear-gradient(0deg, transparent 33%, #ffffff55 33.2%, transparent 33.6%, transparent 66%, #ffffff55 66.2%, transparent 66.6%);
+    }
+    button, .upload {
+      display: block; width: 100%; padding: 16px;
+      margin-top: 14px; border: 0; border-radius: 12px;
+      background: #e62943; color: white;
+      font-size: 16px; font-weight: bold;
+      text-align: center;
+    }
+    button.secondary { background: #292929; }
+    #result { width: 100%; margin-top: 15px; border-radius: 12px; }
+    #message { color: #ccc; text-align: center; margin: 15px 0; }
+    .panel { background: #171717; padding: 16px; border-radius: 14px; margin-top: 15px; }
+    canvas { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>AI CAMERA COACH</h1>
+    <div class="sub">YOUR PERSONAL PHOTOGRAPHY ASSISTANT</div>
+  </header>
 
+  <div class="camera">
+    <video id="video" autoplay playsinline muted></video>
+    <div class="grid"></div>
+  </div>
+
+  <button id="start">ACTIVER LA CAMÉRA</button>
+  <button id="capture" class="secondary">PRENDRE UNE PHOTO</button>
+
+  <div id="message">Active ta caméra pour commencer.</div>
+
+  <div class="panel">
+    <strong>CONSEIL PHOTO</strong>
+    <p id="advice">Place ton sujet dans l'un des tiers de l'image et garde l'horizon droit.</p>
+  </div>
+
+  <div class="panel">
+    <strong>PHOTO OPTIMISÉE</strong>
+    <img id="result" alt="Photo améliorée">
+    <button id="download" class="secondary">ENREGISTRER LA PHOTO</button>
+  </div>
+
+  <canvas id="canvas"></canvas>
+
+  <script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const message = document.getElementById('message');
+    const result = document.getElementById('result');
+    let stream = null;
+    let photoURL = null;
+
+    document.getElementById('start').onclick = async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false
+        });
+        video.srcObject = stream;
+        await video.play();
+        message.textContent = 'Caméra activée. Prépare ton cadrage !';
+      } catch (e) {
+        message.textContent = 'Impossible d’ouvrir la caméra. Vérifie les autorisations Safari.';
+      }
+    };
+
+    document.getElementById('capture').onclick = () => {
+      if (!video.videoWidth) {
+        message.textContent = 'Active d’abord la caméra.';
+        return;
+      }
+
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      ctx.filter = 'brightness(1.08) contrast(1.08) saturate(1.12)';
+      ctx.drawImage(video, 0, 0);
+      ctx.filter = 'none';
+
+      canvas.toBlob(blob => {
+        if (!blob) return;
+        if (photoURL) URL.revokeObjectURL(photoURL);
+        photoURL = URL.createObjectURL(blob);
+        result.src = photoURL;
+        message.textContent = 'Photo optimisée ! Compare et enregistre ton résultat.';
+        document.getElementById('advice').textContent =
+          'Ajustement automatique appliqué : luminosité, contraste et couleurs.';
+      }, 'image/jpeg', 0.92);
+    };
+
+    document.getElementById('download').onclick = () => {
+      if (!photoURL) {
+        message.textContent = 'Prends d’abord une photo.';
+        return;
+      }
+      const link = document.createElement('a');
+      link.href = photoURL;
+      link.download = 'AI-Camera-Coach.jpg';
+      link.click();
+    };
+  </script>
+</body>
+</html>
